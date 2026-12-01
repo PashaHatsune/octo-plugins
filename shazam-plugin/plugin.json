@@ -1,0 +1,68 @@
+{
+  "id": "app.pashahatsune.shazam-plugin",
+  "name": "shazam-plugin",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "minAppVersion": "2.0.0",
+  "description": "Распознавание музыки в текущем просматриваемом ролике TikTok.",
+  "author": {
+    "name": "PashaHatsune",
+    "url": "https://t.me/PashaHatsune"
+  },
+  "license": "AGPL-3.0-only",
+  "source": "https://github.com/PashaHatsune/octo-plugins.git",
+  "homepage": "https://github.com/PashaHatsune/octo-plugins/tree/main/shazam-plugin",
+  "main": "index.js",
+  "module": true,
+  "icon": "icon.svg",
+  "permissions": [
+    "page:script",
+    "network",
+    "clipboard",
+    "overlay",
+    "shortcuts",
+    "navigation"
+  ],
+  "networkHosts": ["amp.shazam.com"],
+  "settings": [
+    {
+      "key": "record_seconds",
+      "type": "select",
+      "title": "Сколько секунд распознавать",
+      "description": "5 секунд быстрее, 10 — надёжнее.",
+      "options": [
+        { "value": "5", "label": "5 секунд" },
+        { "value": "10", "label": "10 секунд" }
+      ],
+      "default": "10"
+    },
+    {
+      "key": "hotkey_action",
+      "type": "action",
+      "title": "Изменить хоткей",
+      "description": "Нажмите кнопку, перейдите в окно TikTok и нажмите сочетание с клавишей, например Ctrl+Shift+R."
+    },
+    {
+      "key": "export_action",
+      "type": "action",
+      "title": "Экспорт истории в CSV",
+      "description": "Копирует всю историю распознанной музыки в буфер в формате CSV."
+    },
+    {
+      "key": "language",
+      "type": "string",
+      "title": "Язык распознавания",
+      "description": "Двухбуквенный код, например ru или en. Пусто — язык браузера.",
+      "default": "",
+      "maxLength": 8
+    },
+    {
+      "key": "auto_copy",
+      "type": "boolean",
+      "title": "Копировать результат в буфер",
+      "default": true
+    }
+  ],
+  "categories": ["музыка", "распознавание"],
+  "changelog": "Настройки плагина: выбор 5/10 секунд и кнопка смены хоткея, экспорт истории в CSV. В истории — кнопки копирования ссылки и перехода на ролик."
+}
