@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">Загрузка ролика</title>
+  <rect width="512" height="512" rx="112" fill="#070a0e"/>
+  <path d="M148 322 256 430 364 322" fill="none" stroke="#f08cc8" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="234" y="82" width="44" height="300" rx="22" fill="#6fd6ef"/>
+  <path d="M176 236 256 316 336 236" fill="none" stroke="#6fd6ef" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M110 452h292" fill="none" stroke="#f08cc8" stroke-width="34" stroke-linecap="round"/>
+  <path d="M396 118 C398.4 135.6 398.4 135.6 416 138 C398.4 140.4 398.4 140.4 396 158 C393.6 140.4 393.6 140.4 376 138 C393.6 135.6 393.6 135.6 396 118Z" fill="#f8c85a"/>
+  <path d="M96 84 C98.4 101.6 98.4 101.6 116 104 C98.4 106.4 98.4 106.4 96 124 C93.6 106.4 93.6 106.4 76 104 C93.6 101.6 93.6 101.6 96 84Z" fill="#b7a5ee"/>
+</svg>

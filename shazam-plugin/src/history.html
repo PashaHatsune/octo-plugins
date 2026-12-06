@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none';"
+    />
+    <title>Shazam · меню</title>
+    <link rel="stylesheet" href="history.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="hero">
+        <div class="hero-title">
+          <span class="hero-note" aria-hidden="true">♪</span>
+          <div>
+            <h1>Меню</h1>
+            <p id="summary">Загрузка…</p>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button id="select-mode" class="btn ghost" type="button" hidden>Выбрать</button>
+          <button id="clear-all" class="btn ghost danger" type="button" hidden>Очистить всё</button>
+          <button id="refresh" class="btn ghost" type="button">Обновить</button>
+        </div>
+      </header>
+
+      <nav class="tabs" aria-label="Разделы меню">
+        <button class="tab is-active" type="button" data-tab="history">История</button>
+        <button class="tab" type="button" data-tab="stats">Статистика</button>
+        <button class="tab" type="button" data-tab="settings">Настройки</button>
+      </nav>
+
+      <section id="history-view" class="view" aria-label="История музыки">
+        <div class="toolbar" aria-label="Поиск и фильтры">
+          <label class="search">
+            <span aria-hidden="true">⌕</span>
+            <input
+              id="query"
+              type="search"
+              placeholder="Поиск по треку, автору, тегам или заметке"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <div class="filters" role="group" aria-label="Тип публикации">
+            <button class="chip is-active" type="button" data-filter="all">Все</button>
+            <button class="chip" type="button" data-filter="video">Видео</button>
+            <button class="chip" type="button" data-filter="photo">Фото</button>
+            <button class="chip" type="button" data-filter="live">Эфиры</button>
+            <button class="chip" type="button" data-filter="failed">Неудачи</button>
+            <button id="favorites-filter" class="chip chip-star" type="button" aria-pressed="false">★ Избранное</button>
+          </div>
+          <label class="sort">
+            <span>Сортировка</span>
+            <select id="sort">
+              <option value="recent">Сначала новые</option>
+              <option value="oldest">Сначала старые</option>
+              <option value="title">По названию</option>
+              <option value="author">По автору</option>
+              <option value="count">По числу вхождений</option>
+              <option value="favorite">Сначала избранные</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="selection" class="selection" hidden>
+          <span id="selection-count" class="selection-count">Выбрано: 0</span>
+          <button id="select-all" class="mini" type="button">Выбрать все</button>
+          <button id="delete-selected" class="btn danger" type="button" disabled>Удалить выбранные</button>
+          <button id="cancel-select" class="mini" type="button">Отмена</button>
+        </div>
+
+        <main id="list" class="list" aria-live="polite"></main>
+        <p id="empty" class="empty" hidden>Ничего не найдено. Попробуйте другой запрос или фильтр.</p>
+      </section>
+
+      <section id="stats-view" class="view stats-view" aria-label="Статистика" hidden>
+        <div id="stats-cards" class="stats-cards"></div>
+        <div class="stats-grid">
+          <section class="stats-panel">
+            <h2>Топ исполнителей</h2>
+            <div id="stats-artists" class="stats-list"></div>
+          </section>
+          <section class="stats-panel">
+            <h2>Топ треков</h2>
+            <div id="stats-tracks" class="stats-list"></div>
+          </section>
+          <section class="stats-panel">
+            <h2>По типу</h2>
+            <div id="stats-types" class="stats-list"></div>
+          </section>
+          <section class="stats-panel">
+            <h2>За 7 дней</h2>
+            <div id="stats-days" class="stats-list"></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="settings-view" class="view settings-view" aria-label="Настройки плагина" hidden>
+        <form id="settings-form" class="settings-form">
+          <label class="field">
+            <span>Режим и длительность распознавания</span>
+            <select id="set-record">
+              <option value="auto">Умный поток (4–18.5 с, до результата)</option>
+              <option value="5">5 секунд</option>
+              <option value="10">До 10 секунд</option>
+              <option value="20">Потоково до 20 секунд</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Язык распознавания</span>
+            <input id="set-language" type="text" maxlength="8" placeholder="ru или en" autocomplete="off" />
+          </label>
+
+          <label class="check">
+            <input id="set-auto-copy" type="checkbox" />
+            <span>Копировать результат в буфер</span>
+          </label>
+
+          <label class="check">
+            <input id="set-prefer-metadata" type="checkbox" />
+            <span>Сначала брать музыку из метаданных TikTok</span>
+          </label>
+
+          <label class="check">
+            <input id="set-allow-delete" type="checkbox" />
+            <span>Разрешить удаление записей истории</span>
+          </label>
+
+          <label class="check">
+            <input id="set-hide-failed" type="checkbox" />
+            <span>Не отображать неудачные распознавания</span>
+          </label>
+
+          <div class="hotkey-row">
+            <span>Хоткей распознавания: <code id="set-hotkey">—</code></span>
+            <button id="change-hotkey" class="mini" type="button">Изменить</button>
+          </div>
+
+          <div class="settings-actions">
+            <button class="btn primary" type="submit">Сохранить настройки</button>
+            <button id="export-csv" class="btn ghost" type="button">Сохранить историю как CSV…</button>
+          </div>
+          <p id="settings-status" class="settings-status" role="status"></p>
+        </form>
+      </section>
+    </div>
+    <script src="history.js"></script>
+  </body>
+</html>

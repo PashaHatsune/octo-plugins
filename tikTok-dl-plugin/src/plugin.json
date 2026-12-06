@@ -1,10 +1,10 @@
 {
-  "id": "app.octo.tiktok-dl-plugin",
+  "id": "app.pashahatsune.tiktok-dl-plugin",
   "name": "tiktok-dl-plugin",
   "version": "0.1.0",
   "apiVersion": 1,
-  "minAppVersion": "2.0.0",
-  "description": "Скачивание видео из тик тока без вотермарки.",
+  "minAppVersion": "2.5.0",
+  "description": "Скачает видео без водяного знака.",
   "author": {
     "name": "PashaHatsune",
     "url": "https://t.me/PashaHatsune"
@@ -12,8 +12,35 @@
   "license": "MIT",
   "source": "https://github.com/PashaHatsune/octo-plugins/tree/main/tiktok-dl-plugin",
   "main": "index.js",
-  "permissions": ["page:script", "network", "downloads", "clipboard", "overlay"],
-  "networkHosts": ["tikwm.com"],
-  "categories": ["загрузки", "персональный"],
-  "changelog": "Первая версия."
+  "icon": "icon.svg",
+  "permissions": [
+    "page:script",
+    "page:network",
+    "page:session",
+    "downloads",
+    "clipboard",
+    "overlay",
+    "ui:window"
+  ],
+  "settings": [
+    {
+      "key": "extract_audio",
+      "type": "boolean",
+      "title": "Извлекать аудио после загрузки",
+      "description": "Сохранять MP3 из скачанного ролика.",
+      "default": false
+    },
+    {
+      "key": "open_folder",
+      "type": "boolean",
+      "title": "Открывать проводник после загрузки",
+      "description": "После завершения очереди показать последний скачанный файл в проводнике.",
+      "default": false
+    }
+  ],
+  "categories": [
+    "downloads",
+    "personal"
+  ],
+  "changelog": "-"
 }

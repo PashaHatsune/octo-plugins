@@ -3,8 +3,8 @@
   "name": "shazam-plugin",
   "version": "0.1.0",
   "apiVersion": 1,
-  "minAppVersion": "2.0.0",
-  "description": "Распознавание музыки в текущем просматриваемом ролике TikTok.",
+  "minAppVersion": "2.5.0",
+  "description": "Распознавание музыки в любом источнике звука TikTok: видео, эфир, картинки со звуком.",
   "author": {
     "name": "PashaHatsune",
     "url": "https://t.me/PashaHatsune"
@@ -17,52 +17,90 @@
   "icon": "icon.svg",
   "permissions": [
     "page:script",
+    "page:network",
+    "page:session",
     "network",
+    "downloads",
     "clipboard",
     "overlay",
     "shortcuts",
-    "navigation"
+    "navigation",
+    "links",
+    "ui:window"
   ],
-  "networkHosts": ["amp.shazam.com"],
+  "networkHosts": [
+    "amp.shazam.com",
+    "*.shazam.com",
+    "*.mzstatic.com",
+    "*.tiktokcdn.com",
+    "*.tiktokcdn-us.com",
+    "*.tiktokcdn-eu.com",
+    "*.tiktokcdn-va.com",
+    "*.ibytedtos.com"
+  ],
   "settings": [
     {
       "key": "record_seconds",
       "type": "select",
-      "title": "Сколько секунд распознавать",
-      "description": "5 секунд быстрее, 10 — надёжнее.",
+      "title": "Режим и длительность распознавания",
+      "description": "«Умный поток» проверяет звук на 4, 9, 14 и 18.5 с и останавливается сразу после нахождения трека.",
       "options": [
-        { "value": "5", "label": "5 секунд" },
-        { "value": "10", "label": "10 секунд" }
+        {
+          "value": "auto",
+          "label": "Умный поток (4–18.5 с, до результата)"
+        },
+        {
+          "value": "5",
+          "label": "5 секунд"
+        },
+        {
+          "value": "10",
+          "label": "До 10 секунд (проверка на 4.5 и 10 с)"
+        },
+        {
+          "value": "20",
+          "label": "Потоково до 20 секунд"
+        }
       ],
-      "default": "10"
+      "default": "auto"
     },
     {
       "key": "hotkey_action",
       "type": "action",
       "title": "Изменить хоткей",
-      "description": "Нажмите кнопку, перейдите в окно TikTok и нажмите сочетание с клавишей, например Ctrl+Shift+R."
+      "description": "Нажмите кнопку, перейдите в окно TikTok и введите сочетание с клавишей, например Ctrl+Shift+R."
     },
     {
       "key": "export_action",
       "type": "action",
-      "title": "Экспорт истории в CSV",
-      "description": "Копирует всю историю распознанной музыки в буфер в формате CSV."
+      "title": "Сохранить историю как CSV",
+      "description": "Сохранить историю распознаваний на компьютер."
     },
     {
-      "key": "language",
-      "type": "string",
-      "title": "Язык распознавания",
-      "description": "Двухбуквенный код, например ru или en. Пусто — язык браузера.",
-      "default": "",
-      "maxLength": 8
-    },
-    {
-      "key": "auto_copy",
+      "key": "prefer_metadata",
       "type": "boolean",
-      "title": "Копировать результат в буфер",
+      "title": "Сначала брать музыку из метаданных TikTok",
+      "description": "Если TikTok показывает трек под роликом или фото-постом (даже без звука и на паузе), результат мгновенный без запроса к Shazam.",
       "default": true
+    },
+    {
+      "key": "history_allow_delete",
+      "type": "boolean",
+      "title": "Разрешить удаление записей истории",
+      "description": "Показывает в меню истории удаление одного трека, нескольких выбранных треков и отдельного ролика. По умолчанию удаление скрыто.",
+      "default": false
+    },
+    {
+      "key": "history_hide_failed",
+      "type": "boolean",
+      "title": "Не отображать неудачные распознавания",
+      "description": "Скрывает карточки неудачных попыток в истории и статистике. Сами записи остаются в хранилище и вернутся, если выключить настройку.",
+      "default": false
     }
   ],
-  "categories": ["музыка", "распознавание"],
-  "changelog": "Настройки плагина: выбор 5/10 секунд и кнопка смены хоткея, экспорт истории в CSV. В истории — кнопки копирования ссылки и перехода на ролик."
+  "categories": [
+    "music",
+    "recognition"
+  ],
+  "changelog": "-"
 }
