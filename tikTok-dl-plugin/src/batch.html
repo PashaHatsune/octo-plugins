@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none';"
+    />
+    <title>Пакетное скачивание TikTok</title>
+    <link rel="stylesheet" href="batch.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="hero">
+        <div>
+          <h1>Пакетное скачивание</h1>
+          <p id="summary">Открой профиль → «Лайкнутые», «Избранное» или коллекцию</p>
+        </div>
+        <div class="hero-actions">
+          <button id="recollect" class="btn ghost" type="button">Собрать заново</button>
+          <button id="close" class="btn ghost" type="button">Закрыть</button>
+        </div>
+      </header>
+
+      <section class="toolbar">
+        <span id="source" class="source">Источник: —</span>
+        <input id="query" class="query" type="search" placeholder="Поиск по автору или описанию" />
+        <select id="filter" class="select">
+          <option value="all">Все</option>
+          <option value="video">Видео</option>
+          <option value="photo">Фото</option>
+        </select>
+        <label class="limit">Собрать не больше
+          <input id="limit" type="number" min="0" max="1000" value="0" />
+        </label>
+        <button id="stop-collect" class="btn ghost" type="button" disabled>Остановить сбор</button>
+        <button id="cancel-current" class="btn ghost danger" type="button" disabled>Отменить текущее</button>
+        <button id="select-all" class="btn ghost" type="button">Выбрать все</button>
+        <button id="clear-all" class="btn ghost" type="button">Снять все</button>
+        <button id="download" class="btn primary" type="button" disabled>Скачать выбранное</button>
+      </section>
+
+      <div id="status" class="status" role="status">Готово к сбору</div>
+      <div id="stats" class="stats"></div>
+      <div class="progress-wrap"><div id="progress-bar" class="progress-bar"></div></div>
+      <main id="grid" class="grid"></main>
+      <div id="empty" class="empty" hidden>
+        <p>Пока ничего не собрано.</p>
+        <p class="muted">Открой нужную вкладку профиля и нажми «Собрать заново».</p>
+      </div>
+    </div>
+    <script src="batch.js"></script>
+  </body>
+</html>
