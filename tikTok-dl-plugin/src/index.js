@@ -9,6 +9,10 @@ const TIKTOK_CDN =
   /(^|\.)(tiktokcdn(-[a-z0-9]+)?\.com|tiktokv(-[a-z0-9]+)?\.com|tiktokw\.us|ibyteimg\.com|muscdn\.com|byteoversea\.com|ttwstatic\.com)$/i;
 const REFERER = 'https://www.tiktok.com/';
 const DOWNLOADED_KEY = 'downloaded.v1';
+const FOLDER_KEY = 'folder.v1';
+// Проверка сетевых потоков: до шести кандидатов, но батчами по три параллельно —
+// последовательная проба каждого по таймауту 15 с превращала подготовку в ожидание.
+const PROBE_CONCURRENCY = 3;
 const TTDL_OVERLAY_ID = 'ttdl';
 const BATCH_WINDOW_ID = 'batch';
 // Пакетный режим специально медленный: TikTok не любит пачки запросов.
@@ -99,6 +103,13 @@ const queue = [];
 let processing = false;
 let extractAudioEnabled = false;
 let openFolderEnabled = false;
+// Папка загрузок: Octo выдаёт непрозрачный токен (downloads.pickDirectory),
+// который действует только до выгрузки плагина/перезапуска Octo. В storage
+// хранится лишь имя папки для подписи в UI; сам токен — только в памяти,
+// иначе после перезапуска загрузки падали бы с «папка недоступна».
+let dirToken = '';
+let dirName = '';
+let dirChoiceSkipped = false;
 let lastSavedEntryId = '';
 let resourceCache = [];
 let videoChangedAt = 0;
@@ -398,11 +409,27 @@ async function resolvePhotoFromTikTokPage(media) {
       : `https://www.tiktok.com/photo/${encodeURIComponent(id)}`;
 
   await safeLog('[ttdl] session.fetch photo start', { photoId: id, pageUrl, hasAuthor: Boolean(author) });
-  const response = await pacedSessionFetch(pageUrl, {
-    method: 'GET',
-    responseType: 'text',
-    timeoutMs: 20_000,
-  }, !(media && media.batch));
+  const fetchPage = () =>
+    pacedSessionFetch(
+      pageUrl,
+      { method: 'GET', responseType: 'text', timeoutMs: 20_000 },
+      !(media && media.batch),
+    ).catch((error) => ({
+      ok: false,
+      error: String((error && error.message) || error),
+    }));
+  let response = await fetchPage();
+  // Страница без @автора TikTok редиректит на /@автор/…; сессионный fetch при
+  // гонке с лентой иногда падает с «Redirect was cancelled». Один повтор после
+  // паузы обычно проходит, дальше всё равно работают запасные пути.
+  if (
+    (!response || !response.ok) &&
+    /Redirect was cancelled/i.test(String((response && response.error) || ''))
+  ) {
+    await safeLog('[ttdl] session.fetch page redirect retry', { pageUrl });
+    await sleep(900);
+    response = await fetchPage();
+  }
   await safeLog('[ttdl] session.fetch photo', {
     pageUrl,
     ok: Boolean(response && response.ok),
@@ -472,11 +499,27 @@ async function resolveFromTikTokPage(media, extracted) {
     hasAuthor: Boolean(author),
   });
 
-  const response = await pacedSessionFetch(pageUrl, {
-    method: 'GET',
-    responseType: 'text',
-    timeoutMs: 20_000,
-  }, !(media && media.batch));
+  const fetchPage = () =>
+    pacedSessionFetch(
+      pageUrl,
+      { method: 'GET', responseType: 'text', timeoutMs: 20_000 },
+      !(media && media.batch),
+    ).catch((error) => ({
+      ok: false,
+      error: String((error && error.message) || error),
+    }));
+  let response = await fetchPage();
+  // Страница без @автора TikTok редиректит на /@автор/…; сессионный fetch при
+  // гонке с лентой иногда падает с «Redirect was cancelled». Один повтор после
+  // паузы обычно проходит, дальше всё равно работают запасные пути.
+  if (
+    (!response || !response.ok) &&
+    /Redirect was cancelled/i.test(String((response && response.error) || ''))
+  ) {
+    await safeLog('[ttdl] session.fetch page redirect retry', { pageUrl });
+    await sleep(900);
+    response = await fetchPage();
+  }
 
   await safeLog('[ttdl] session.fetch page', {
     pageUrl,
@@ -1304,6 +1347,7 @@ function startDownloadWatchdog(activeId) {
 }
 
 async function downloadPhoto(media, overlayId, remaining) {
+  await ensureDirToken();
   const candidates = await collectImageCandidates(media);
   if (!candidates.length) {
     await octo.clipboard.write(media.videoUrl || media.url).catch(() => {});
@@ -1324,6 +1368,7 @@ async function downloadPhoto(media, overlayId, remaining) {
       });
       const started = await octo.downloads.download(url, {
         filename,
+        dirToken: dirToken || undefined,
         expectedMime: 'image/',
         checkMagicBytes: true,
         referer: REFERER,
@@ -1578,41 +1623,61 @@ async function probeVideoCandidate(url, media) {
   return result;
 }
 
-async function pickCurrentCandidates(candidates, media) {
+async function pickCurrentCandidates(candidates, media, onStage) {
   const scored = [];
   let mismatchCount = 0;
   let unverifiedCount = 0;
   let rateLimited = false;
   let lastReason = '';
-
-  for (const url of candidates.slice(0, 6)) {
+  const list = candidates.slice(0, 6);
+  const notifyStage = (done) => {
+    if (typeof onStage !== 'function') return;
     try {
-      const probe = await probeVideoCandidate(url, media);
+      onStage(done, list.length);
+    } catch {
+      /* прогресс не должен ломать загрузку */
+    }
+  };
+
+  // Раньше пробы шли строго по одной: шесть кандидатов по таймауту до 15 с —
+  // и плашка «Подготовка загрузки» висела до 8+ секунд. Теперь батчи по три
+  // параллельно; совпадение в батче останавливает дальнейшие проверки.
+  for (let start = 0; start < list.length && !rateLimited; start += PROBE_CONCURRENCY) {
+    const batch = list.slice(start, start + PROBE_CONCURRENCY);
+    notifyStage(start);
+    const results = await Promise.all(
+      batch.map(async (url) => {
+        try {
+          return { url, probe: await probeVideoCandidate(url, media) };
+        } catch (error) {
+          return { url, error: String((error && error.message) || error) };
+        }
+      }),
+    );
+    for (const item of results) {
+      if (item.error) {
+        lastReason = item.error;
+        await safeLog('[ttdl] session.fetch probe error', {
+          url: shortUrlForLog(item.url),
+          error: item.error,
+        });
+        if (isOctoRateLimit(item.error)) rateLimited = true;
+        continue;
+      }
+      const probe = item.probe;
       lastReason = probe.reason || lastReason;
       if (probe.status === 'match') {
-        scored.push({ url, score: probe.score });
-        break;
-      }
-      if (isOctoRateLimit(probe.reason)) {
+        scored.push({ url: item.url, score: probe.score });
+      } else if (isOctoRateLimit(probe.reason)) {
         rateLimited = true;
-        break;
-      }
-      if (probe.status === 'mismatch') {
+      } else if (probe.status === 'mismatch') {
         mismatchCount += 1;
       } else {
         unverifiedCount += 1;
       }
-    } catch (error) {
-      lastReason = String((error && error.message) || error);
-      await safeLog('[ttdl] session.fetch probe error', {
-        url: shortUrlForLog(url),
-        error: lastReason,
-      });
-      if (isOctoRateLimit(lastReason)) {
-        rateLimited = true;
-        break;
-      }
     }
+    notifyStage(Math.min(list.length, start + batch.length));
+    if (scored.length || rateLimited) break;
   }
 
   scored.sort((a, b) => a.score - b.score);
@@ -1765,7 +1830,7 @@ function formatDiagnosticError(diag) {
     return 'Достигнут лимит сессионных запросов Octo (60/мин); подождите ~1 мин и повторите';
   }
   if (/Redirect was cancelled/i.test(diag.pageError || '')) {
-    return 'TikTok перенаправил страницу видео (на ленте не найден @автор), а поток в page:network не подтверждён';
+    return 'TikTok вернул редирект вместо страницы ролика, а его поток в сетевом буфере не подтвердился. Открой ролик отдельной страницей (не лентой) и повтори — ссылка уже в буфере обмена';
   }
   if (diag.fromPageCount > 0 && diag.mismatchCount > 0 && !diag.confirmedCount) {
     return `В сетевом буфере пока только потоки других роликов (${diag.mismatchCount} не совпали по длительности/размеру)`;
@@ -1779,7 +1844,7 @@ function formatDiagnosticError(diag) {
   return 'В page:network нет видеопотоков и гидрация страницы недоступна';
 }
 
-async function collectCandidates(media) {
+async function collectCandidates(media, onStage) {
   const id = videoIdOf(media);
 
   // 1) Сначала читаем DOM/React/гидрацию текущей страницы — 0 сетевых вызовов.
@@ -1829,7 +1894,7 @@ async function collectCandidates(media) {
   };
 
   if (fromPage.length && !rateLimited) {
-    probeResult = await pickCurrentCandidates(fromPage, media);
+    probeResult = await pickCurrentCandidates(fromPage, media, onStage);
     if (probeResult.confirmed.length) {
       await safeLog('[ttdl] candidates', {
         videoId: id,
@@ -1904,6 +1969,81 @@ function readSettings() {
   const values = octo.settings.get();
   extractAudioEnabled = values.extract_audio === true;
   openFolderEnabled = values.open_folder === true;
+}
+
+async function loadFolderChoice() {
+  const value = await octo.storage.get(FOLDER_KEY).catch(() => null);
+  if (value && typeof value === 'object' && typeof value.name === 'string' && value.name.trim()) {
+    dirName = value.name.trim().slice(0, 120);
+  }
+}
+
+function folderDescription() {
+  if (dirToken) return `Сейчас: «${dirName}». Клик — выбрать другую папку.`;
+  if (dirName) {
+    return `Была выбрана: «${dirName}» — клик перевыдаст доступ (токен сгорает при перезапуске Octo).`;
+  }
+  return 'По умолчанию — «Загрузки». Клик — выбрать свою папку.';
+}
+
+async function updateFolderRow() {
+  await octo.ui.updatePanelRow('save-folder', { description: folderDescription() }).catch(() => {});
+}
+
+async function pickDownloadFolder() {
+  let picked = null;
+  try {
+    picked = await octo.downloads.pickDirectory({
+      title: 'Папка для скачивания видео и картинок',
+    });
+  } catch (error) {
+    const message = String((error && error.message) || error);
+    await safeLog('[ttdl] downloads.pickDirectory error', message);
+    await showResult('ttdl-result', 'Не удалось выбрать папку', message.slice(0, 120), 'error');
+    return;
+  }
+  if (!picked || !picked.token) {
+    await safeLog('[ttdl] downloads.pickDirectory cancelled', { hasName: Boolean(dirName) });
+    return;
+  }
+  dirToken = String(picked.token);
+  dirName = String(picked.name || '').slice(0, 120);
+  dirChoiceSkipped = false;
+  await octo.storage.set(FOLDER_KEY, { name: dirName }).catch(() => {});
+  await safeLog('[ttdl] downloads.pickDirectory', { name: dirName });
+  await updateFolderRow();
+  await showResult(
+    'ttdl-result',
+    'Папка выбрана',
+    `Скачивания будут идти в «${dirName || 'выбранную папку'}»`,
+    'success',
+  );
+}
+
+async function resetDownloadFolder() {
+  dirToken = '';
+  dirName = '';
+  dirChoiceSkipped = true;
+  await octo.storage.set(FOLDER_KEY, {}).catch(() => {});
+  await safeLog('[ttdl] downloads.folder reset', { toDefault: true });
+  await updateFolderRow();
+  await showResult(
+    'ttdl-result',
+    'Папка сброшена',
+    'Загрузки снова идут в папку «Загрузки» Octo',
+    'success',
+  );
+}
+
+// Токен папки живёт только в памяти: после перезапуска Octo имя папки ещё
+// хранится в storage, а доступ нужно перевыдать диалогом. Просим папку один
+// раз за сессию; если пользователь отменил диалог — тихо качаем в стандартные
+// «Загрузки» и не дёргаем диалог на каждой загрузке.
+async function ensureDirToken() {
+  if (dirToken || dirChoiceSkipped || !dirName) return dirToken;
+  await pickDownloadFolder();
+  if (!dirToken) dirChoiceSkipped = true;
+  return dirToken;
 }
 
 async function downloadedMap() {
@@ -2044,7 +2184,15 @@ async function downloadOne(media, overlayId, remaining) {
     return downloadPhoto(media, overlayId, remaining);
   }
 
-  const { candidates: found, diag } = await collectCandidates(media);
+  await ensureDirToken();
+  const { candidates: found, diag } = await collectCandidates(media, (done, total) => {
+    showProgress(
+      overlayId,
+      'Подготовка загрузки',
+      `Проверяю видеопотоки… ${done}/${total} · в очереди: ${remaining}`,
+      0,
+    );
+  });
   const candidates = found.slice(0, 3);
 
   await safeLog('[ttdl] downloads.download input', {
@@ -2071,10 +2219,12 @@ async function downloadOne(media, overlayId, remaining) {
         url: shortUrlForLog(url),
         filename,
         videoId: media.videoId,
+        folder: dirToken ? dirName : '(default Downloads)',
       });
 
       const started = await octo.downloads.download(url, {
         filename,
+        dirToken: dirToken || undefined,
         expectedMime: 'video/',
         checkMagicBytes: true,
         referer: REFERER,
@@ -2530,7 +2680,11 @@ async function startBatchDownload(ids) {
   batchRun = { total: selected.length, done: 0, failed: 0, bytes: 0 };
   for (const item of selected) queue.push(batchSnapshot(item));
   await updateQueueBadge();
-  await postBatch({ type: 'started', total: selected.length });
+  await postBatch({
+    type: 'started',
+    total: selected.length,
+    folder: dirName || 'Загрузки',
+  });
   processQueue().catch(async (error) => {
     batchRun = null;
     await postBatch({ type: 'error', text: String((error && error.message) || error) });
@@ -2592,6 +2746,7 @@ async function handleBatchMessage(data) {
 
 octo.onActivate(async () => {
   readSettings();
+  await loadFolderChoice();
   await octo.ui.panelRow({
     id: 'save-video',
     label: '💾 Скачать видео',
@@ -2603,6 +2758,12 @@ octo.onActivate(async () => {
     label: '📦 Пакетное скачивание',
     description: 'Собрать лайкнутые, избранное или коллекцию с текущей вкладки.',
     run: collectBatch,
+  });
+  await octo.ui.panelRow({
+    id: 'save-folder',
+    label: '📁 Папка загрузок',
+    description: folderDescription(),
+    run: pickDownloadFolder,
   });
   if (octo.commands && typeof octo.commands.add === 'function') {
     await octo.commands.add({
@@ -2626,6 +2787,17 @@ octo.onSettingsChange(() => {
   readSettings();
 });
 
+// Кнопки-настройки манифеста (type: 'action'): выбор и сброс папки загрузок.
+if (typeof octo.onSettingAction === 'function') {
+  octo.onSettingAction((key) => {
+    if (key === 'pick_folder') {
+      pickDownloadFolder().catch(() => {});
+    } else if (key === 'reset_folder') {
+      resetDownloadFolder().catch(() => {});
+    }
+  });
+}
+
 octo.onDeactivate(async () => {
   if (typeof offResource === 'function') offResource();
   if (typeof offVideoChange === 'function') offVideoChange();
@@ -2637,5 +2809,6 @@ octo.onDeactivate(async () => {
     await octo.commands.remove('batch-download').catch(() => {});
   }
   await octo.ui.removePanelRow('batch-download').catch(() => {});
+  await octo.ui.removePanelRow('save-folder').catch(() => {});
   await octo.ui.removePanelRow('save-video').catch(() => {});
 });

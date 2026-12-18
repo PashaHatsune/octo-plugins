@@ -340,7 +340,9 @@ function onMessage(data) {
     state.done = 0;
     state.failed = 0;
     setProgress('0');
-    setStatus(`Скачиваю ${state.total} постов…`);
+    setStatus(
+      `Скачиваю ${state.total} постов…${data.folder ? ` · папка: ${data.folder}` : ''}`,
+    );
     updateActions();
   } else if (type === 'throttle') handleThrottle(data);
   else if (type === 'cover') handleCover(data);
